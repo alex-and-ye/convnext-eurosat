@@ -7,9 +7,9 @@ Pillow
 tifffile
 
 # Deep learning stack
-# torch
-# torchvision
-# timm
+torch
+torchvision
+timm
 
 # Utilities / evaluation / visualization
 scikit-learn
