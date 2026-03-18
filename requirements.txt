@@ -1,0 +1,18 @@
+# Core numerical/data handling
+numpy
+pandas
+
+# Image I/O and preprocessing
+Pillow
+tifffile
+
+# Deep learning stack
+# torch
+# torchvision
+# timm
+
+# Utilities / evaluation / visualization
+scikit-learn
+matplotlib
+tqdm
+pytest
