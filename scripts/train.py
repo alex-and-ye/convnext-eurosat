@@ -75,6 +75,13 @@ def parse_args():
     parser.add_argument("--batch-size", type=int, help="Batch size")
     parser.add_argument("--lr", type=float, help="Learning rate")
     parser.add_argument("--weight-decay", type=float, help="Weight decay")
+    parser.add_argument(
+        "--scheduler",
+        type=str,
+        choices=["cosine", "cosine_with_warmup", "step", "none"],
+        help="Learning rate scheduler",
+    )
+    parser.add_argument("--warmup-epochs", type=int, help="Warmup epochs for cosine_with_warmup")
 
     # Model configuration
     parser.add_argument("--pretrained", action="store_true", help="Use pretrained weights")
@@ -130,6 +137,12 @@ def get_config(args) -> Config:
     if args.weight_decay is not None:
         config.optimizer.weight_decay = args.weight_decay
 
+    if args.scheduler is not None:
+        config.scheduler.scheduler = args.scheduler
+
+    if args.warmup_epochs is not None:
+        config.scheduler.warmup_epochs = args.warmup_epochs
+
     if args.pretrained:
         config.model.pretrained = True
 
@@ -162,6 +175,9 @@ def get_config(args) -> Config:
 
     if args.output_dir is not None:
         config.experiment.output_dir = Path(args.output_dir)
+
+    if config.scheduler.scheduler in {"cosine", "cosine_with_warmup"}:
+        config.scheduler.T_max = config.training.num_epochs
 
     # Set run name with timestamp
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")

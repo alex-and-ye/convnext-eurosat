@@ -128,6 +128,8 @@ python scripts/train.py \
   --batch-size 128 \
   --lr 1e-4 \
   --weight-decay 0.05 \
+  --scheduler cosine_with_warmup \
+  --warmup-epochs 3 \
   --augmentation satellite \
   --device cuda
 ```
@@ -141,6 +143,9 @@ Training Configuration:
   --batch-size BATCH_SIZE                        Batch size (default: 64)
   --lr LR                                        Learning rate (default: 1e-4)
   --weight-decay WEIGHT_DECAY                    Weight decay (default: 0.05)
+  --scheduler {cosine,cosine_with_warmup,step,none}
+                                                  Learning rate scheduler
+  --warmup-epochs WARMUP_EPOCHS                  Warmup epochs for cosine_with_warmup
 
 Model Configuration:
   --pretrained                                   Use pretrained weights
@@ -323,6 +328,21 @@ To speed up training:
 - Increase batch size if GPU allows: `--batch-size 128`
 - Use more workers: `--num-workers 8`
 - Enable mixed precision (default)
+
+### Cosine Warmup
+
+For smoother optimization during the first few epochs, you can use cosine decay with linear warmup:
+
+```bash
+python scripts/train.py \
+  --experiment baseline \
+  --batch-size 32 \
+  --scheduler cosine_with_warmup \
+  --warmup-epochs 3 \
+  --device cuda
+```
+
+This linearly warms the learning rate from 10% of the base LR to the full LR, then applies cosine decay for the remaining epochs.
 
 ### Reproducibility
 

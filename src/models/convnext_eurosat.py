@@ -3,13 +3,13 @@ ConvNeXt model adapted for EuroSAT 13-channel multispectral imagery.
 
 This module provides:
 1. Loading pretrained ConvNeXt-Tiny from timm (ImageNet-1K weights)
-2. Modifying input layer: 3 RGB channels → 13 multispectral channels
-3. Replacing classification head: 1000 classes → 10 EuroSAT classes
+2. Modifying input layer: 3 RGB channels -> 13 multispectral channels
+3. Replacing classification head: 1000 classes -> 10 EuroSAT classes
 
 Weight initialization strategy for 13-channel input:
-- Average RGB weights from pretrained 3-channel conv layer
-- Replicate averaged weights across all 13 channels
-- This preserves pretrained feature extraction knowledge
+- Fill all 13 channels with the mean of pretrained RGB filters
+- Restore pretrained RGB filters into the exact Sentinel-2 RGB slots
+- This preserves RGB-specific features while providing sensible defaults for the remaining bands
 """
 
 from __future__ import annotations
@@ -19,22 +19,64 @@ import torch.nn as nn
 import timm
 
 
-def adapt_input_layer_to_13_channels(model: nn.Module, verbose: bool = True) -> nn.Module:
+DEFAULT_S2_BAND_ORDER = [
+    "B01",
+    "B02",
+    "B03",
+    "B04",
+    "B05",
+    "B06",
+    "B07",
+    "B08",
+    "B8A",
+    "B09",
+    "B10",
+    "B11",
+    "B12",
+]
+
+
+def adapt_input_layer_to_13_channels(
+    model: nn.Module,
+    band_order: list[str] | None = None,
+    rgb_bands: tuple[str, str, str] = ("B04", "B03", "B02"),
+    verbose: bool = True,
+) -> nn.Module:
     """
     Modify first convolution layer to accept 13-channel input.
 
-    Strategy (from proposal):
+    Strategy:
         1. Extract pretrained weights from first conv layer (shape: [C_out, 3, K, K])
-        2. Average across the 3 RGB channels: [C_out, 3, K, K] → [C_out, 1, K, K]
-        3. Replicate averaged weights 13 times: [C_out, 1, K, K] → [C_out, 13, K, K]
+        2. Average across the 3 RGB channels: [C_out, 3, K, K] -> [C_out, 1, K, K]
+        3. Replicate averaged weights 13 times: [C_out, 1, K, K] -> [C_out, 13, K, K]
+        4. Restore the original pretrained RGB filters into the requested RGB band slots
 
     Args:
         model: ConvNeXt model from timm
+        band_order: Order of the 13 input bands
+        rgb_bands: Bands corresponding to RGB in band_order, in (R, G, B) order
         verbose: Print adaptation details
 
     Returns:
         Modified model with 13-channel input layer
     """
+    if band_order is None:
+        band_order = DEFAULT_S2_BAND_ORDER.copy()
+
+    if len(band_order) != 13:
+        raise ValueError(f"band_order must contain 13 bands, got {len(band_order)}")
+    if len(rgb_bands) != 3:
+        raise ValueError("rgb_bands must contain exactly 3 entries for R, G, B")
+
+    band_to_idx = {band.upper(): idx for idx, band in enumerate(band_order)}
+    try:
+        rgb_target_indices = tuple(band_to_idx[band.upper()] for band in rgb_bands)
+    except KeyError as exc:
+        missing = str(exc).strip("'")
+        raise ValueError(
+            f"RGB band '{missing}' not present in band_order={band_order}"
+        ) from exc
+
     # Find the first convolution layer
     # In ConvNeXt, the first conv is typically named 'stem.0' or 'stem'
     first_conv = None
@@ -54,27 +96,37 @@ def adapt_input_layer_to_13_channels(model: nn.Module, verbose: bool = True) -> 
     out_channels, in_channels, kernel_h, kernel_w = old_weight.shape
 
     if verbose:
-        print(f"\n=== Adapting Input Layer: 3 → 13 Channels ===")
+        print(f"\n=== Adapting Input Layer: 3 -> 13 Channels ===")
         print(f"First conv layer: {first_conv_name}")
         print(f"Original weight shape: {old_weight.shape}")
         print(f"Kernel size: {kernel_h}x{kernel_w}")
         print(f"Out channels: {out_channels}")
+        print(f"Band order: {band_order}")
+        print(f"RGB bands: {rgb_bands}")
+        print(f"RGB target indices: {rgb_target_indices}")
 
     # Step 1: Average across RGB channels
-    # [out_channels, 3, kernel_h, kernel_w] → [out_channels, 1, kernel_h, kernel_w]
+    # [out_channels, 3, kernel_h, kernel_w] -> [out_channels, 1, kernel_h, kernel_w]
     averaged_weight = old_weight.mean(dim=1, keepdim=True)
 
     if verbose:
         print(f"Averaged RGB weights shape: {averaged_weight.shape}")
 
     # Step 2: Replicate averaged weights to 13 channels
-    # [out_channels, 1, kernel_h, kernel_w] → [out_channels, 13, kernel_h, kernel_w]
+    # [out_channels, 1, kernel_h, kernel_w] -> [out_channels, 13, kernel_h, kernel_w]
     new_weight = averaged_weight.repeat(1, 13, 1, 1)
+
+    # Step 3: Restore the original pretrained RGB filters into the RGB band slots
+    r_idx, g_idx, b_idx = rgb_target_indices
+    new_weight[:, r_idx, :, :] = old_weight[:, 0, :, :]
+    new_weight[:, g_idx, :, :] = old_weight[:, 1, :, :]
+    new_weight[:, b_idx, :, :] = old_weight[:, 2, :, :]
 
     if verbose:
         print(f"New weight shape (13 channels): {new_weight.shape}")
+        print("Restored pretrained RGB filters into the configured band slots")
 
-    # Step 3: Create new conv layer with 13 input channels
+    # Step 4: Create new conv layer with 13 input channels
     new_conv = nn.Conv2d(
         in_channels=13,
         out_channels=out_channels,
@@ -168,6 +220,8 @@ def create_convnext_eurosat(
     pretrained: bool = True,
     num_classes: int = 10,
     freeze_backbone: bool = False,
+    band_order: list[str] | None = None,
+    rgb_bands: tuple[str, str, str] = ("B04", "B03", "B02"),
     verbose: bool = True,
 ) -> nn.Module:
     """
@@ -177,6 +231,8 @@ def create_convnext_eurosat(
         pretrained: Load ImageNet-1K pretrained weights
         num_classes: Number of output classes (default: 10 for EuroSAT)
         freeze_backbone: If True, freeze all layers except classification head
+        band_order: Order of the 13 input bands
+        rgb_bands: Bands corresponding to RGB in band_order, in (R, G, B) order
         verbose: Print model adaptation details
 
     Returns:
@@ -199,6 +255,8 @@ def create_convnext_eurosat(
         print(f"Pretrained: {pretrained}")
         print(f"Num classes: {num_classes}")
         print(f"Freeze backbone: {freeze_backbone}")
+        print(f"Band order: {band_order or DEFAULT_S2_BAND_ORDER}")
+        print(f"RGB bands: {rgb_bands}")
 
     # Step 1: Load ConvNeXt-Tiny from timm
     model = timm.create_model('convnext_tiny', pretrained=pretrained)
@@ -210,7 +268,12 @@ def create_convnext_eurosat(
             print(f"✓ Initialized ConvNeXt-Tiny with random weights")
 
     # Step 2: Adapt input layer for 13 channels
-    model = adapt_input_layer_to_13_channels(model, verbose=verbose)
+    model = adapt_input_layer_to_13_channels(
+        model,
+        band_order=band_order,
+        rgb_bands=rgb_bands,
+        verbose=verbose,
+    )
 
     # Step 3: Replace classification head for EuroSAT
     model = replace_classification_head(model, num_classes=num_classes, verbose=verbose)

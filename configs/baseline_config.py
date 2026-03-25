@@ -25,7 +25,7 @@ class DataConfig:
     stats_path: Path = Path("data/processed/normalization_stats_train.json")
 
     # DataLoader settings
-    batch_size: int = 64  # Can be 64, 96, or 128 depending on GPU memory
+    batch_size: int = 32
     num_workers: int = 4
     pin_memory: bool = True
 
@@ -68,7 +68,7 @@ class SchedulerConfig:
     """Learning rate scheduler configuration."""
 
     # Scheduler type
-    scheduler: str = "cosine"  # "cosine", "step", or "none"
+    scheduler: str = "cosine_with_warmup"  # "cosine", "cosine_with_warmup", "step", or "none"
 
     # Cosine annealing
     T_max: Optional[int] = None  # Set to num_epochs, computed at runtime
@@ -78,8 +78,8 @@ class SchedulerConfig:
     step_size: int = 10
     gamma: float = 0.1
 
-    # Warmup (optional)
-    warmup_epochs: int = 0  # Set to 5 for gradual warmup
+    # Warmup
+    warmup_epochs: int = 3  # Set to 5 for gradual warmup
 
 
 @dataclass
@@ -87,8 +87,8 @@ class TrainingConfig:
     """Training loop configuration."""
 
     # Training duration
-    num_epochs: int = 40  # Between 30-50 as proposed
-    early_stopping_patience: int = 10  # Stop if no improvement for N epochs
+    num_epochs: int = 30  # Between 30-50 as proposed
+    early_stopping_patience: int = 3  # Stop if no improvement for N epochs
 
     # Checkpointing
     checkpoint_dir: Path = Path("checkpoints")
@@ -142,7 +142,10 @@ class Config:
     def __post_init__(self):
         """Post-initialization validation and setup."""
         # Set T_max for cosine scheduler to num_epochs if not specified
-        if self.scheduler.scheduler == "cosine" and self.scheduler.T_max is None:
+        if (
+            self.scheduler.scheduler in {"cosine", "cosine_with_warmup"}
+            and self.scheduler.T_max is None
+        ):
             self.scheduler.T_max = self.training.num_epochs
 
         # Convert string paths to Path objects

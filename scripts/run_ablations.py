@@ -56,6 +56,10 @@ def run_ablation_a1_1(args):
 
     if args.num_workers is not None:
         command.extend(["--num-workers", str(args.num_workers)])
+    if args.scheduler is not None:
+        command.extend(["--scheduler", args.scheduler])
+    if args.warmup_epochs is not None:
+        command.extend(["--warmup-epochs", str(args.warmup_epochs)])
 
     return run_command(command, "Ablation A1.1: ImageNet Pretrained")
 
@@ -74,6 +78,10 @@ def run_ablation_a1_2(args):
 
     if args.num_workers is not None:
         command.extend(["--num-workers", str(args.num_workers)])
+    if args.scheduler is not None:
+        command.extend(["--scheduler", args.scheduler])
+    if args.warmup_epochs is not None:
+        command.extend(["--warmup-epochs", str(args.warmup_epochs)])
 
     return run_command(command, "Ablation A1.2: Train from Scratch")
 
@@ -92,6 +100,10 @@ def run_ablation_a1_3(args):
 
     if args.num_workers is not None:
         command.extend(["--num-workers", str(args.num_workers)])
+    if args.scheduler is not None:
+        command.extend(["--scheduler", args.scheduler])
+    if args.warmup_epochs is not None:
+        command.extend(["--warmup-epochs", str(args.warmup_epochs)])
 
     return run_command(command, "Ablation A1.3: Frozen Backbone")
 
@@ -179,6 +191,17 @@ def parse_args():
     parser.add_argument("--batch-size", type=int, default=64, help="Batch size")
     parser.add_argument("--device", type=str, default="cuda", help="Device (cuda or cpu)")
     parser.add_argument("--num-workers", type=int, help="Number of data loading workers")
+    parser.add_argument(
+        "--scheduler",
+        type=str,
+        choices=["cosine", "cosine_with_warmup", "step", "none"],
+        help="Learning rate scheduler to pass through to scripts/train.py",
+    )
+    parser.add_argument(
+        "--warmup-epochs",
+        type=int,
+        help="Warmup epochs to pass through to scripts/train.py",
+    )
 
     # Output
     parser.add_argument(

@@ -440,6 +440,37 @@ def create_scheduler(optimizer: torch.optim.Optimizer, config) -> Optional[torch
             T_max=config.T_max,
             eta_min=config.eta_min,
         )
+    elif config.scheduler.lower() == "cosine_with_warmup":
+        if config.T_max is None:
+            raise ValueError("T_max must be set for cosine_with_warmup scheduler")
+        if config.warmup_epochs < 0:
+            raise ValueError("warmup_epochs must be >= 0")
+        if config.warmup_epochs >= config.T_max:
+            raise ValueError(
+                f"warmup_epochs ({config.warmup_epochs}) must be smaller than "
+                f"T_max ({config.T_max}) for cosine_with_warmup"
+            )
+
+        warmup_scheduler = torch.optim.lr_scheduler.LinearLR(
+            optimizer,
+            start_factor=0.1,
+            end_factor=1.0,
+            total_iters=max(config.warmup_epochs, 1),
+        )
+        cosine_scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+            optimizer,
+            T_max=config.T_max - config.warmup_epochs,
+            eta_min=config.eta_min,
+        )
+
+        if config.warmup_epochs == 0:
+            return cosine_scheduler
+
+        return torch.optim.lr_scheduler.SequentialLR(
+            optimizer,
+            schedulers=[warmup_scheduler, cosine_scheduler],
+            milestones=[config.warmup_epochs],
+        )
     elif config.scheduler.lower() == "step":
         return torch.optim.lr_scheduler.StepLR(
             optimizer,
