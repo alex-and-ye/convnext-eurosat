@@ -101,6 +101,11 @@ def parse_args():
     # Paths
     parser.add_argument("--checkpoint-dir", type=str, help="Checkpoint directory")
     parser.add_argument("--output-dir", type=str, help="Output directory")
+    parser.add_argument(
+        "--experiment-name",
+        type=str,
+        help="Override experiment name used for run naming and outputs",
+    )
 
     # Resume training
     parser.add_argument("--resume", type=str, help="Resume from checkpoint")
@@ -175,6 +180,9 @@ def get_config(args) -> Config:
 
     if args.output_dir is not None:
         config.experiment.output_dir = Path(args.output_dir)
+
+    if args.experiment_name is not None:
+        config.experiment.experiment_name = args.experiment_name
 
     if config.scheduler.scheduler in {"cosine", "cosine_with_warmup"}:
         config.scheduler.T_max = config.training.num_epochs

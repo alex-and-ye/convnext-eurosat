@@ -25,8 +25,8 @@ class DataConfig:
     stats_path: Path = Path("data/processed/normalization_stats_train.json")
 
     # DataLoader settings
-    batch_size: int = 32
-    num_workers: int = 8
+    batch_size: int = 64
+    num_workers: int = 6
     pin_memory: bool = True
 
     # Augmentation
@@ -88,7 +88,7 @@ class TrainingConfig:
 
     # Training duration
     num_epochs: int = 30  # Between 30-50 as proposed
-    early_stopping_patience: int = 3  # Stop if no improvement for N epochs
+    early_stopping_patience: int = 5  # Stop if no improvement for N epochs
 
     # Checkpointing
     checkpoint_dir: Path = Path("checkpoints")
