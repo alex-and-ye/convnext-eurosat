@@ -10,6 +10,7 @@ Includes:
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Optional
 
@@ -212,9 +213,22 @@ def plot_experiment_comparison(
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # Extract experiment names and accuracies
-    experiment_names = [result["experiment_name"] for result in results_list]
-    accuracies = [result["overall_accuracy"] for result in results_list]
+    if len(results_list) == 0:
+        raise ValueError("results_list must contain at least one item")
+
+    # Support both full evaluation results and saved comparison summary JSONs.
+    first_result = results_list[0]
+    if "experiment_name" in first_result and "overall_accuracy" in first_result:
+        experiment_names = [result["experiment_name"] for result in results_list]
+        accuracies = [result["overall_accuracy"] for result in results_list]
+    elif "experiment" in first_result and "accuracy" in first_result:
+        experiment_names = [result["experiment"] for result in results_list]
+        accuracies = [result["accuracy"] for result in results_list]
+    else:
+        raise ValueError(
+            "results_list items must contain either "
+            "('experiment_name', 'overall_accuracy') or ('experiment', 'accuracy')"
+        )
 
     # Sort by accuracy
     sorted_pairs = sorted(zip(experiment_names, accuracies), key=lambda x: x[1], reverse=True)
@@ -244,7 +258,12 @@ def plot_experiment_comparison(
     ax.set_title(title, fontsize=14, fontweight="bold")
     ax.set_yticks(range(len(experiment_names)))
     ax.set_yticklabels(experiment_names)
-    ax.set_xlim(0, 105)
+    min_accuracy = min(accuracies)
+    max_accuracy = max(accuracies)
+    if max_accuracy - min_accuracy <= 10:
+        ax.set_xlim(max(0, min_accuracy - 1.0), min(100, max_accuracy + 1.5))
+    else:
+        ax.set_xlim(0, 105)
     ax.grid(True, axis="x", alpha=0.3)
 
     plt.tight_layout()
@@ -252,6 +271,33 @@ def plot_experiment_comparison(
     plt.close()
 
     print(f"Saved experiment comparison plot: {output_path}")
+
+
+def plot_experiment_comparison_from_json(
+    comparison_json_path: Path | str,
+    output_path: Path | str,
+    title: str = "Experiment Comparison",
+    figsize: tuple = (10, 6),
+):
+    """
+    Plot a saved comparison summary JSON created by compare_experiments().
+
+    Args:
+        comparison_json_path: Path to the saved comparison JSON
+        output_path: Path to save the plot
+        title: Plot title
+        figsize: Figure size
+    """
+    comparison_json_path = Path(comparison_json_path)
+    with open(comparison_json_path, "r") as f:
+        comparison = json.load(f)
+
+    plot_experiment_comparison(
+        results_list=comparison,
+        output_path=output_path,
+        title=title,
+        figsize=figsize,
+    )
 
 
 def create_all_visualizations(

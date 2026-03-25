@@ -176,12 +176,23 @@ def expand_ablation_selection(selected_ablations: list[str]) -> list[str]:
 def get_comparison_metadata(selected_ablations: list[str]) -> tuple[str, str, set[str]]:
     """Return comparison filename stem, plot title, and experiment prefixes."""
     families = {ABLATION_FAMILIES[ablation] for ablation in selected_ablations}
-    experiment_prefixes = {EXPERIMENT_PREFIXES[ablation] for ablation in selected_ablations}
 
     if families == {"a1"}:
+        experiment_prefixes = {
+            prefix
+            for ablation, prefix in EXPERIMENT_PREFIXES.items()
+            if ABLATION_FAMILIES[ablation] == "a1"
+        }
         return "ablation_a1_comparison", "Ablation A1 Comparison", experiment_prefixes
     if families == {"a2"}:
+        experiment_prefixes = {
+            prefix
+            for ablation, prefix in EXPERIMENT_PREFIXES.items()
+            if ABLATION_FAMILIES[ablation] == "a2"
+        }
         return "ablation_a2_comparison", "Ablation A2 Comparison", experiment_prefixes
+
+    experiment_prefixes = {EXPERIMENT_PREFIXES[ablation] for ablation in selected_ablations}
     return "ablation_comparison", "Ablation Study Comparison", experiment_prefixes
 
 
