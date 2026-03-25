@@ -39,7 +39,7 @@ outputs/*
 outputs/metrics/*
 outputs/plots/*
 outputs/predictions/*
-experiments/logs/*
+experiments/*
 
 # Common ML artifacts
 *.pt
