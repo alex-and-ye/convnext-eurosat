@@ -26,7 +26,7 @@ class DataConfig:
 
     # DataLoader settings
     batch_size: int = 32
-    num_workers: int = 4
+    num_workers: int = 8
     pin_memory: bool = True
 
     # Augmentation

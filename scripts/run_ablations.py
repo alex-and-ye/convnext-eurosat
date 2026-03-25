@@ -35,10 +35,10 @@ def run_command(command: list[str], description: str):
 
     try:
         result = subprocess.run(command, check=True, text=True)
-        print(f"✓ {description} completed successfully\n")
+        print(f"[OK] {description} completed successfully\n")
         return True
     except subprocess.CalledProcessError as e:
-        print(f"✗ {description} failed with error: {e}\n")
+        print(f"[ERROR] {description} failed with error: {e}\n")
         return False
 
 
@@ -47,7 +47,7 @@ def run_ablation_a1_1(args):
     Ablation A1.1: ImageNet pretrained (baseline).
     """
     command = [
-        "python", "scripts/train.py",
+        sys.executable, "scripts/train.py",
         "--experiment", "baseline",
         "--epochs", str(args.epochs),
         "--batch-size", str(args.batch_size),
@@ -69,7 +69,7 @@ def run_ablation_a1_2(args):
     Ablation A1.2: Train from scratch (no pretrained weights).
     """
     command = [
-        "python", "scripts/train.py",
+        sys.executable, "scripts/train.py",
         "--experiment", "scratch",
         "--epochs", str(args.epochs),
         "--batch-size", str(args.batch_size),
@@ -91,7 +91,7 @@ def run_ablation_a1_3(args):
     Ablation A1.3: Frozen backbone (only train classifier head).
     """
     command = [
-        "python", "scripts/train.py",
+        sys.executable, "scripts/train.py",
         "--experiment", "frozen",
         "--epochs", str(args.epochs),
         "--batch-size", str(args.batch_size),
@@ -120,9 +120,8 @@ def collect_results(output_dir: Path) -> list[dict]:
     """
     results = []
 
-    # Find all result files
-    result_files = list(output_dir.glob("*/baseline_*/*_results.json"))
-    result_files.extend(list(output_dir.glob("*/ablation_*/*_results.json")))
+    # Result files are saved directly inside each experiment run directory.
+    result_files = list(output_dir.glob("*/*_results.json"))
 
     for result_file in result_files:
         try:
@@ -130,7 +129,7 @@ def collect_results(output_dir: Path) -> list[dict]:
                 result = json.load(f)
                 results.append(result)
         except Exception as e:
-            print(f"⚠ Failed to load {result_file}: {e}")
+            print(f"[WARN] Failed to load {result_file}: {e}")
 
     return results
 
@@ -147,10 +146,10 @@ def generate_comparison_report(output_dir: Path):
     print(f"{'='*60}\n")
 
     # Collect results
-    results = collect_results(Path("experiments"))
+    results = collect_results(output_dir)
 
     if len(results) == 0:
-        print("⚠ No results found. Make sure experiments have been run.")
+        print("[WARN] No results found. Make sure experiments have been run.")
         return
 
     # Create comparison
@@ -187,8 +186,8 @@ def parse_args():
     )
 
     # Training hyperparameters
-    parser.add_argument("--epochs", type=int, default=40, help="Number of epochs")
-    parser.add_argument("--batch-size", type=int, default=64, help="Batch size")
+    parser.add_argument("--epochs", type=int, default=30, help="Number of epochs")
+    parser.add_argument("--batch-size", type=int, default=32, help="Batch size")
     parser.add_argument("--device", type=str, default="cuda", help="Device (cuda or cpu)")
     parser.add_argument("--num-workers", type=int, help="Number of data loading workers")
     parser.add_argument(
@@ -254,7 +253,7 @@ def main():
             elif ablation == "a1.3":
                 success = run_ablation_a1_3(args)
             else:
-                print(f"⚠ Unknown ablation: {ablation}")
+                print(f"[WARN] Unknown ablation: {ablation}")
                 continue
 
             if success:

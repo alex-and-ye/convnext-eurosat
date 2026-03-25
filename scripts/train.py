@@ -212,7 +212,7 @@ def main():
 
     # Check device availability
     if config.training.device == "cuda" and not torch.cuda.is_available():
-        print("⚠ CUDA not available, falling back to CPU")
+        print("[WARN] CUDA not available, falling back to CPU")
         config.training.device = "cpu"
 
     # Create transforms
@@ -306,7 +306,7 @@ def main():
             with open(history_path, "r") as f:
                 history = json.load(f)
         else:
-            print("⚠ Training history not found, skipping training curve plots")
+            print("[WARN] Training history not found, skipping training curve plots")
             history = None
 
         if history is not None:

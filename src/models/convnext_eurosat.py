@@ -155,7 +155,7 @@ def adapt_input_layer_to_13_channels(
         setattr(model, first_conv_name, new_conv)
 
     if verbose:
-        print(f"✓ First conv layer replaced successfully")
+        print("First conv layer replaced successfully")
         print(f"  New in_channels: {new_conv.in_channels}")
 
     return model
@@ -190,9 +190,9 @@ def replace_classification_head(model: nn.Module, num_classes: int = 10, verbose
 
             if verbose:
                 print(f"\n=== Replacing Classification Head ===")
-                print(f"Old head shape: {old_fc.in_features} → {old_fc.out_features}")
-                print(f"New head shape: {in_features} → {num_classes}")
-                print(f"✓ Classification head replaced (model.head.fc)")
+                print(f"Old head shape: {old_fc.in_features} -> {old_fc.out_features}")
+                print(f"New head shape: {in_features} -> {num_classes}")
+                print("Classification head replaced (model.head.fc)")
 
         elif isinstance(old_head, nn.Linear):
             # Case: model.head is directly a Linear layer
@@ -207,9 +207,9 @@ def replace_classification_head(model: nn.Module, num_classes: int = 10, verbose
 
             if verbose:
                 print(f"\n=== Replacing Classification Head ===")
-                print(f"Old head shape: {old_head.in_features} → {old_head.out_features}")
-                print(f"New head shape: {in_features} → {num_classes}")
-                print(f"✓ Classification head replaced (model.head)")
+                print(f"Old head shape: {old_head.in_features} -> {old_head.out_features}")
+                print(f"New head shape: {in_features} -> {num_classes}")
+                print("Classification head replaced (model.head)")
     else:
         raise ValueError("Could not find classification head (model.head)")
 
@@ -263,9 +263,9 @@ def create_convnext_eurosat(
 
     if verbose:
         if pretrained:
-            print(f"✓ Loaded ConvNeXt-Tiny with ImageNet-1K pretrained weights")
+            print("Loaded ConvNeXt-Tiny with ImageNet-1K pretrained weights")
         else:
-            print(f"✓ Initialized ConvNeXt-Tiny with random weights")
+            print("Initialized ConvNeXt-Tiny with random weights")
 
     # Step 2: Adapt input layer for 13 channels
     model = adapt_input_layer_to_13_channels(
@@ -293,12 +293,12 @@ def create_convnext_eurosat(
                 for param in model.head.fc.parameters():
                     param.requires_grad = True
                 if verbose:
-                    print(f"✓ Frozen all layers except model.head.fc")
+                    print("Frozen all layers except model.head.fc")
             elif isinstance(model.head, nn.Linear):
                 for param in model.head.parameters():
                     param.requires_grad = True
                 if verbose:
-                    print(f"✓ Frozen all layers except model.head")
+                    print("Frozen all layers except model.head")
 
     # Print parameter counts
     if verbose:
@@ -338,17 +338,17 @@ def verify_model_forward_pass(model: nn.Module, device: str = "cpu") -> None:
             output = model(dummy_input)
 
         print(f"Output shape: {output.shape}")
-        print(f"✓ Forward pass successful!")
+        print("Forward pass successful!")
 
         # Check output shape
         expected_shape = (2, 10)  # [batch_size, num_classes]
         if output.shape == expected_shape:
-            print(f"✓ Output shape matches expected: {expected_shape}")
+            print(f"Output shape matches expected: {expected_shape}")
         else:
-            print(f"⚠ Warning: Output shape {output.shape} != expected {expected_shape}")
+            print(f"[WARN] Output shape {output.shape} != expected {expected_shape}")
 
     except Exception as e:
-        print(f"✗ Forward pass failed: {e}")
+        print(f"[ERROR] Forward pass failed: {e}")
         raise
 
 

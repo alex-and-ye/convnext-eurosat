@@ -14,12 +14,12 @@ from __future__ import annotations
 
 import json
 import time
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Optional
 
 import torch
 import torch.nn as nn
-from torch.cuda.amp import GradScaler, autocast
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
@@ -75,12 +75,18 @@ class Trainer:
         self.checkpoint_dir = Path(checkpoint_dir)
         self.log_interval = log_interval
         self.eval_interval = eval_interval
+        self.amp_device_type = "cuda" if str(device).startswith("cuda") else "cpu"
+        self.amp_enabled = use_amp and self.amp_device_type == "cuda"
 
         # Create checkpoint directory
         self.checkpoint_dir.mkdir(parents=True, exist_ok=True)
 
         # Mixed precision scaler
-        self.scaler = GradScaler() if use_amp else None
+        self.scaler = (
+            torch.amp.GradScaler("cuda", enabled=self.amp_enabled)
+            if self.amp_enabled
+            else None
+        )
 
         # Training state
         self.current_epoch = 0
@@ -120,8 +126,8 @@ class Trainer:
             self.optimizer.zero_grad()
 
             # Forward pass with mixed precision
-            if self.use_amp:
-                with autocast():
+            if self.amp_enabled:
+                with torch.amp.autocast(device_type=self.amp_device_type):
                     outputs = self.model(images)
                     loss = self.criterion(outputs, labels)
 
@@ -176,16 +182,17 @@ class Trainer:
 
         pbar = tqdm(self.val_loader, desc=f"Epoch {self.current_epoch + 1} [Val]")
 
-        for images, labels in pbar:
+        for batch_idx, (images, labels) in enumerate(pbar):
             images = images.to(self.device)
             labels = labels.to(self.device)
 
             # Forward pass
-            if self.use_amp:
-                with autocast():
-                    outputs = self.model(images)
-                    loss = self.criterion(outputs, labels)
-            else:
+            autocast_context = (
+                torch.amp.autocast(device_type=self.amp_device_type)
+                if self.amp_enabled
+                else nullcontext()
+            )
+            with autocast_context:
                 outputs = self.model(images)
                 loss = self.criterion(outputs, labels)
 
@@ -199,7 +206,7 @@ class Trainer:
 
             # Update progress bar
             current_acc = 100.0 * correct / total
-            current_loss = total_loss / (len(pbar.n) + 1 if pbar.n > 0 else 1)
+            current_loss = total_loss / (batch_idx + 1)
             pbar.set_postfix({
                 "loss": f"{current_loss:.4f}",
                 "acc": f"{current_acc:.2f}%",
@@ -355,7 +362,7 @@ class Trainer:
                 self.best_epoch = epoch
                 epochs_without_improvement = 0
                 is_best = True
-                print(f"  ✓ New best validation accuracy: {val_acc:.2f}%")
+                print(f"  [OK] New best validation accuracy: {val_acc:.2f}%")
             else:
                 epochs_without_improvement += 1
                 print(f"  No improvement for {epochs_without_improvement} epoch(s)")
@@ -367,7 +374,7 @@ class Trainer:
 
             # Early stopping
             if epochs_without_improvement >= early_stopping_patience:
-                print(f"\n⚠ Early stopping triggered after {early_stopping_patience} epochs without improvement")
+                print(f"\n[WARN] Early stopping triggered after {early_stopping_patience} epochs without improvement")
                 print(f"Best validation accuracy: {self.best_val_acc:.2f}% at epoch {self.best_epoch + 1}")
                 break
 
@@ -445,31 +452,29 @@ def create_scheduler(optimizer: torch.optim.Optimizer, config) -> Optional[torch
             raise ValueError("T_max must be set for cosine_with_warmup scheduler")
         if config.warmup_epochs < 0:
             raise ValueError("warmup_epochs must be >= 0")
-        if config.warmup_epochs >= config.T_max:
-            raise ValueError(
-                f"warmup_epochs ({config.warmup_epochs}) must be smaller than "
-                f"T_max ({config.T_max}) for cosine_with_warmup"
-            )
+
+        # For very short runs, reduce warmup so a cosine phase still exists.
+        effective_warmup_epochs = min(config.warmup_epochs, max(config.T_max - 1, 0))
 
         warmup_scheduler = torch.optim.lr_scheduler.LinearLR(
             optimizer,
             start_factor=0.1,
             end_factor=1.0,
-            total_iters=max(config.warmup_epochs, 1),
+            total_iters=max(effective_warmup_epochs, 1),
         )
         cosine_scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
             optimizer,
-            T_max=config.T_max - config.warmup_epochs,
+            T_max=max(config.T_max - effective_warmup_epochs, 1),
             eta_min=config.eta_min,
         )
 
-        if config.warmup_epochs == 0:
+        if effective_warmup_epochs == 0:
             return cosine_scheduler
 
         return torch.optim.lr_scheduler.SequentialLR(
             optimizer,
             schedulers=[warmup_scheduler, cosine_scheduler],
-            milestones=[config.warmup_epochs],
+            milestones=[effective_warmup_epochs],
         )
     elif config.scheduler.lower() == "step":
         return torch.optim.lr_scheduler.StepLR(
