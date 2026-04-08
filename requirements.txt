@@ -1,6 +1,5 @@
 # Core numerical/data handling
 numpy
-pandas
 
 # Image I/O and preprocessing
 Pillow
@@ -15,5 +14,4 @@ timm
 scikit-learn
 matplotlib
 tqdm
-pytest
 seaborn

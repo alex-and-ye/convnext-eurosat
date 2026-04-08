@@ -1,155 +1,257 @@
-# EuroSAT Satellite Image Classification using ConvNeXt
+# EuroSAT Satellite Image Classification with ConvNeXt
 
-**Course:** COMP 4360 – Machine Learning
+**Course:** COMP 4360 - Machine Learning
 **Authors:** Alexandr Yermakov, M Bhuiyan, Sheikha Tursa Wahed
 
----
+This repository fine-tunes a ConvNeXt model for 13-channel EuroSAT multispectral image classification. The workflow is:
 
-## Overview
+1. Set up the Python environment.
+2. Download the EuroSAT All Bands data and prepare split files.
+3. Preprocess TIFF images into cached `.npy` tensors and compute normalization stats.
+4. Train a model or run ablations.
+5. Evaluate a saved checkpoint on the test split.
 
-This project focuses on adapting and fine-tuning a **ConvNeXt** model (Liu et al., CVPR 2022) for **satellite image classification** using the **EuroSAT All Bands dataset**.
+## Project layout
 
-The original ConvNeXt model is trained on **ImageNet-1K** with 3-channel RGB images. In this project, we extend the architecture to handle **13-channel multispectral satellite imagery** and evaluate its performance on land-use classification tasks.
-
----
-
-## Objectives
-
-- Adapt a pretrained ConvNeXt model to accept **13-channel input**
-- Fine-tune the model on the **EuroSAT dataset (27.5k images, 10 classes)**
-- Evaluate the impact of **transfer learning** from ImageNet
-- Investigate **rotation invariance** in satellite imagery
-- Conduct **ablation studies** to analyze model performance
-
----
-
-## Dataset
-
-**EuroSAT All Bands**
-
-- ~27,000 images
-- Resolution: 64×64 (upsampled to 224×224)
-- 13 spectral channels (multispectral TIFF)
-- 10 land-use classes:
-  - Industrial
-  - Residential
-  - Annual Crop
-  - Permanent Crop
-  - River
-  - Sea & Lake
-  - Herbaceous Vegetation
-  - Highway
-  - Pasture
-  - Forest
-
----
-
-## Methodology
-
-### Model
-
-- **ConvNeXt-Tiny** (pretrained on ImageNet-1K)
-
-### Key Adaptations
-
-- Modify input layer to accept **13 channels**
-- Replace classification head (**1000 → 10 classes**)
-- Upsample images (**64×64 → 224×224**)
-- Apply satellite-specific augmentations (rotation invariance)
-
----
-
-## Experiments
-
-### Ablation Study 1: Pretraining Impact
-
-- Pretrained ConvNeXt
-- Training from scratch
-- Frozen backbone
-
-### Ablation Study 2: Rotation Augmentation
-
-- No rotation (baseline)
-- Standard ImageNet augmentation
-- Satellite-specific rotation augmentation (0°, 90°, 180°, 270°)
-
----
-
-## Project Structure
-
-```
-project-root/
-├── data/              # Raw and processed datasets
-├── configs/           # Training configurations
-├── src/               # Core implementation
-├── experiments/       # Experiment runs and logs
-├── checkpoints/       # Saved model weights
-├── outputs/           # Metrics, plots, predictions
-├── scripts/           # Training and utility scripts
-├── notebooks/         # Exploration and visualization
-├── tests/             # Unit tests
-└── docs/              # Reports and documentation
+```text
+resnext-eurosat/
+├── configs/
+├── scripts/
+├── src/
+├── checkpoints/
+├── experiments/
+├── data/
+│   ├── raw/
+│   ├── processed/
+│   └── splits/
+└── requirements.txt
 ```
 
----
+## 1. Set up the environment
 
-## Setup
+Create and activate a virtual environment, then install dependencies.
 
 ```bash
-# Create environment
-python -m venv venv
-source venv/bin/activate  # or venv\Scripts\activate (Windows)
+python -m venv .venv
+```
 
-# Install dependencies
+On macOS/Linux:
+
+```bash
+source .venv/bin/activate
+```
+
+On Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+Install the required packages:
+
+```bash
 pip install -r requirements.txt
 ```
 
----
-
-## Usage
-
-### Train model
+Optional quick sanity checks:
 
 ```bash
-python scripts/train.py
+python -c "from src.models.convnext_eurosat import create_convnext_eurosat; create_convnext_eurosat(pretrained=False); print('Model OK')"
+python -c "from src.datasets.eurosat import EuroSATDataset; print('Dataset loader import OK')"
 ```
 
-### Evaluate model
+## 2. Download and organize the data
+
+This repository expects the **EuroSAT All Bands** dataset as multispectral TIFF files. There is no built-in downloader, so download the dataset manually, extract it, and place the class folders under `data/raw/`.
+
+Recommended steps:
+
+1. Download the EuroSAT All Bands dataset from https://www.kaggle.com/datasets/apollo2506/eurosat-dataset
+2. Extract the archive locally.
+3. Copy the extracted class folders into `data/raw/` so the TIFF files end up at paths like `data/raw/AnnualCrop/AnnualCrop_1.tif`.
+4. Place the split CSV files in `data/splits/`.
+
+Expected raw data layout:
+
+```text
+data/
+└── raw/
+    ├── AnnualCrop/
+    ├── Forest/
+    ├── HerbaceousVegetation/
+    ├── Highway/
+    ├── Industrial/
+    ├── Pasture/
+    ├── PermanentCrop/
+    ├── Residential/
+    ├── River/
+    └── SeaLake/
+```
+
+The training code also expects split CSV files in `data/splits/`:
+
+```text
+data/
+└── splits/
+    ├── train.csv
+    ├── validation.csv
+    └── test.csv
+```
+
+Each CSV must contain these columns:
+
+```text
+Filename,Label,ClassName
+AnnualCrop/AnnualCrop_1.tif,0,AnnualCrop
+```
+
+Before preprocessing, verify that every file referenced by the split CSVs exists under `data/raw/`:
 
 ```bash
-python scripts/evaluate.py
+python scripts/verify_split_files.py --splits-dir data/splits --raw-dir data/raw
 ```
 
----
+## 3. Preprocess the data
 
-## Expected Outcomes
+Run the preprocessing script to:
 
-- Evaluate how well **ImageNet pretraining transfers** to satellite imagery
-- Understand the importance of **rotation invariance**
-- Achieve strong classification performance on EuroSAT
+- compute per-channel normalization statistics from the training split
+- resize images from `64x64` to `224x224`
+- cache resized arrays as `.npy` files for faster training
 
----
+```bash
+python scripts/preprocess_dataset.py \
+  --data-root data \
+  --splits-dir data/splits \
+  --raw-dir data/raw \
+  --processed-dir data/processed/cache_224 \
+  --target-size 224 \
+  --stats-out data/processed/normalization_stats_train.json
+```
 
-## Ethical Considerations
+Expected outputs:
 
-- Dataset bias toward **European geography**
-- Potential misuse in **surveillance or land control**
-- Computational resource accessibility concerns
+```text
+data/
+└── processed/
+    ├── cache_224/
+    │   ├── AnnualCrop/
+    │   ├── Forest/
+    │   └── ...
+    └── normalization_stats_train.json
+```
 
----
+
+## 4. Run the training loop
+
+### Baseline training
+
+```bash
+python scripts/train.py --experiment baseline
+```
+
+This uses the default configuration in `configs/baseline_config.py`:
+
+- ConvNeXt-Tiny backbone
+- ImageNet-pretrained weights
+- 13-channel input adaptation
+- satellite augmentation
+- automatic test-set evaluation at the end of training
+
+### Other training modes
+
+Train from scratch:
+
+```bash
+python scripts/train.py --experiment scratch
+```
+
+Train with a frozen backbone:
+
+```bash
+python scripts/train.py --experiment frozen
+```
+
+Example custom run:
+
+```bash
+python scripts/train.py \
+  --experiment custom \
+  --epochs 50 \
+  --batch-size 128 \
+  --lr 1e-4 \
+  --weight-decay 0.05 \
+  --scheduler cosine_with_warmup \
+  --warmup-epochs 3 \
+  --augmentation satellite \
+  --device cuda
+```
+
+Useful flags:
+
+- `--data-root data`
+- `--num-workers 8`
+- `--seed 42`
+- `--no-amp`
+- `--resume checkpoints/<run_name>/checkpoint_epoch_XX.pth`
+
+Training outputs:
+
+- checkpoints in `checkpoints/<run_name>/`
+- metrics and plots in `experiments/<run_name>/`
+- saved config in `experiments/<run_name>/config.json`
+
+## 5. Run inference/evaluation
+
+There is no separate evaluation script in this repository. Use `scripts/train.py` in evaluation-only mode with a saved checkpoint.
+
+Example for a trained baseline checkpoint:
+
+```bash
+python scripts/train.py \
+  --experiment baseline \
+  --eval-only \
+  --eval-checkpoint checkpoints/<run_name>/best_model.pth
+```
+
+If you are evaluating a scratch or frozen run, use the matching experiment type:
+
+```bash
+python scripts/train.py --experiment scratch --eval-only --eval-checkpoint checkpoints/<run_name>/best_model.pth
+python scripts/train.py --experiment frozen --eval-only --eval-checkpoint checkpoints/<run_name>/best_model.pth
+```
+
+Evaluation writes outputs to `experiments/evaluation/`, including:
+
+- overall accuracy
+- per-class accuracy
+- confusion matrix
+- classification report data
+- prediction artifacts and plots
+
+## Optional: run the ablation suite
+
+Run all configured ablations:
+
+```bash
+python scripts/run_ablations.py --ablation all
+```
+
+Run only selected ablations:
+
+```bash
+python scripts/run_ablations.py --ablation a1.1 a1.2 a1.3
+python scripts/run_ablations.py --ablation a2.1 a2.2 a2.3
+```
+
+Generate only the comparison report after runs already exist:
+
+```bash
+python scripts/run_ablations.py --compare-only --ablation all
+```
 
 ## References
 
-- Liu, Z. et al. *A ConvNet for the 2020s*, CVPR 2022
-- EuroSAT Dataset (Kaggle)
-
----
-
-## Contributors
-
-- Alexandr Yermakov
-- M Bhuiyan
-- Sheikha Tursa Wahed
-
----
+- Z. Liu et al., "A ConvNet for the 2020s," in *Proc. IEEE/CVF Conf. Comput. Vis. Pattern Recognit. (CVPR)*, 2022.
+- "EuroSAT All Bands Dataset," Kaggle. [Online]. Available: https://www.kaggle.com/datasets/apollo2506/eurosat-dataset
 
